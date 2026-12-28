@@ -1,12 +1,14 @@
 {
   "domain": "meshcentral",
   "name": "MeshCentral",
-  "version": "0.7.0",
-  "documentation": "https://github.com/andlo/ha-meshcentral",
-  "issue_tracker": "https://github.com/andlo/ha-meshcentral/issues",
+  "categories": ["computers_network.monitoring"],
   "codeowners": ["@andlo"],
   "config_flow": true,
+  "connectivity": ["network"],
+  "dependencies": ["persistent_notification"],
+  "documentation": "https://github.com/MeshCentral-org/ha-meshcentral",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/MeshCentral-org/ha-meshcentral/issues",
   "requirements": [],
-  "dependencies": ["persistent_notification"]
+  "version": "0.7.0"
 }
