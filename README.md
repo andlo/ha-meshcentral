@@ -1,6 +1,6 @@
 # MeshCentral integration for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration) [![GitHub release](https://img.shields.io/github/release/andlo/ha-meshcentral.svg)](https://github.com/andlo/ha-meshcentral/releases) [![License](https://img.shields.io/github/license/andlo/ha-meshcentral.svg)](LICENSE)
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration) [![GitHub release](https://img.shields.io/github/release/MeshCentral-org/ha-meshcentral.svg)](https://github.com/MeshCentral-org/ha-meshcentral/releases) [![License](https://img.shields.io/github/license/MeshCentral-org/ha-meshcentral.svg)](LICENSE)
 
 Home Assistant custom integration for [MeshCentral](https://meshcentral.com) — the open-source remote management platform.
 
@@ -137,17 +137,26 @@ When someone uses **Request Help** in MeshCentral Assistant on a managed device,
 
 Use the event for notifications, and the binary sensor for dashboards or reminders while a request is still open. `message` is free text typed by the user of the device, so don't pass it on to `run_command` or other shell commands.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### Via HACS (recommended)
+### Home Assistant 2026.11 and newer (Marketplace)
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MeshCentral-org&repository=ha-meshcentral&category=integration)
+
+1. Click the button above, or go to **Settings → Marketplace** and add `https://github.com/MeshCentral-org/ha-meshcentral` from a link
+2. Install **MeshCentral** and restart Home Assistant
+
+### Home Assistant 2026.10 and older (HACS)
 
 1. Open HACS → Integrations → ⋮ → Custom repositories
-2. Add `https://github.com/andlo/ha-meshcentral` — category: Integration
+2. Add `https://github.com/MeshCentral-org/ha-meshcentral` — category: Integration
 3. Install **MeshCentral** and restart Home Assistant
 
 ### Manual
 
 Copy `custom_components/meshcentral/` into your HA `custom_components/` directory and restart.
+<!-- ha-marketplace:exclude-end -->
 
 ## Lovelace card
 
@@ -178,6 +187,8 @@ devices:
 The card shows online/offline status, OS, IP, logged-in users, last boot, security badges, and hardware info (CPU, RAM, disk) for each device — if the hardware sensors are enabled.
 
 ## Configuration
+
+[![Open your Home Assistant instance and start setting up MeshCentral.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=meshcentral)
 
 Go to **Settings → Devices & Services → Add Integration → MeshCentral** and enter:
 
@@ -309,9 +320,9 @@ data:
 
 ## Related
 
-- [MeshCentral Add-on](https://github.com/andlo/ha-meshcentral-addon) — Run MeshCentral as a Home Assistant add-on (no separate server needed)
+- [MeshCentral Add-on](https://github.com/MeshCentral-org/ha-meshcentral-addon) — Run MeshCentral as a Home Assistant add-on (no separate server needed)
 - [MeshCentral](https://meshcentral.com) — Official MeshCentral website
-- [MeshCentral GitHub](https://github.com/Ylianst/MeshCentral) — MeshCentral source code
+- [MeshCentral GitHub](https://github.com/MeshCentral-org/MeshCentral) — MeshCentral source code
 
 ## License
 
