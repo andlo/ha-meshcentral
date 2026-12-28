@@ -29,6 +29,7 @@ Running MeshCentral alongside Home Assistant is a powerful combination for anyon
 | Entity | Description |
 |---|---|
 | `binary_sensor.<n>_online` | Agent connectivity (online/offline) — real-time |
+| `binary_sensor.<n>_help_requested` | On while a user on the device has an open help request — real-time. Attributes: `user`, `message`. See [Help requests](#help-requests) |
 | `sensor.<n>_os` | OS description |
 | `sensor.<n>_ip_address` | Last known IP address |
 | `sensor.<n>_last_boot` | Last boot time (timestamp) |
@@ -126,6 +127,15 @@ These describe the MeshCentral server itself rather than an individual managed d
 `run_command` always fires a `meshcentral_command_result` event with `device_id`, `device_name`, `command`, `success`, and `output`, and returns the same data as a service response (use `response_variable` in scripts/automations to capture it). Set `notify: true` to also create a persistent notification with the output.
 
 `run_console_command` targets one or more devices at once (`device_id` accepts a list), sending one request per MeshCentral server involved. It requires the account to hold MeshCentral's **`agentconsole`** right on the device/mesh — without it, MeshCentral accepts the request but never replies, so the call times out with no error. It fires a `meshcentral_console_command_result` event and returns a `results` dict keyed by device, e.g. `results: {fedora: {success: true, output: "..."}}`. Send `command: "help"` first to see the list of available commands for a given device.
+
+### Help requests
+
+When someone uses **Request Help** in MeshCentral Assistant on a managed device, the integration:
+
+- fires a `meshcentral_help_requested` event with `device_id`, `device_name`, `user`, `message` and `timestamp` — once per request
+- turns on `binary_sensor.<n>_help_requested` until the request is cancelled by the user, dismissed in MeshCentral, or the agent disconnects
+
+Use the event for notifications, and the binary sensor for dashboards or reminders while a request is still open. `message` is free text typed by the user of the device, so don't pass it on to `run_command` or other shell commands.
 
 ## Installation
 
@@ -260,6 +270,17 @@ automation:
     service: notify.mobile_app
     data:
       message: "⚠️ Windows Defender disabled on ASUS-GamerPC!"
+
+# Notify when someone requests help from MeshCentral Assistant
+automation:
+  trigger:
+    platform: event
+    event_type: meshcentral_help_requested
+  action:
+    service: notify.mobile_app
+    data:
+      title: "Help requested on {{ trigger.event.data.device_name }}"
+      message: "{{ trigger.event.data.user }}: {{ trigger.event.data.message }}"
 
 # Run a command on a device and get a notification with the output
 service: meshcentral.run_command

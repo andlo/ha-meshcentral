@@ -9,8 +9,9 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .client import MeshCentralClient
 from .const import (
@@ -20,8 +21,11 @@ from .const import (
     CONF_SELECTED_MESH_IDS,
     CONF_USE_SSL,
     CONF_VERIFY_SSL,
+    CONN_AGENT,
     DEFAULT_MAIN_SCAN_INTERVAL,
     DOMAIN,
+    EVENT_HELP_REQUESTED,
+    MSGID_HELP_REQUESTED,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -251,6 +255,10 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.data[node_id]["pwr"] = evt.get("pwr", 0)
                     if "ct" in evt:
                         self.data[node_id]["agct"] = evt["ct"]
+                    # Sessions belong to the agent connection, and no
+                    # "devicesessions" event is sent when it drops.
+                    if not evt.get("conn", 0) & CONN_AGENT:
+                        self.data[node_id].pop("sessions", None)
                     _LOGGER.debug(
                         "nodeconnect: %s conn=%s",
                         self.data[node_id].get("name", node_id),
@@ -269,6 +277,53 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     if self.data:
                         self.async_set_updated_data(dict(self.data))
+
+            elif evt_action == "devicesessions":
+                node_id = evt.get("nodeid")
+                if node_id and self.data and node_id in self.data:
+                    # Always a full replacement; the field is absent once
+                    # the last session on the device has ended.
+                    if evt.get("sessions"):
+                        self.data[node_id]["sessions"] = evt["sessions"]
+                    else:
+                        self.data[node_id].pop("sessions", None)
+                    self.async_set_updated_data(dict(self.data))
+
+            elif (
+                evt_action == "agentlog"
+                and evt.get("msgid") == MSGID_HELP_REQUESTED
+            ):
+                self._fire_help_requested(evt)
+
+    @callback
+    def _fire_help_requested(self, evt: dict) -> None:
+        """Fire an HA event for a MeshCentral help request (#40).
+
+        Devices outside the group filter aren't in self.data, so their
+        requests are ignored like everything else about them.
+        """
+        node_id = evt.get("nodeid")
+        if not node_id or not self.data or node_id not in self.data:
+            return
+
+        args = evt.get("msgArgs")
+        if not isinstance(args, list):
+            args = []
+        user, message = (
+            "" if arg is None else str(arg) for arg in (args + [None, None])[:2]
+        )
+        device_name = self.data[node_id].get("name", node_id)
+        _LOGGER.debug("Help requested on %s", device_name)
+        self.hass.bus.async_fire(
+            EVENT_HELP_REQUESTED,
+            {
+                "device_id": node_id,
+                "device_name": device_name,
+                "user": user,
+                "message": message,
+                "timestamp": evt.get("time") or dt_util.utcnow().isoformat(),
+            },
+        )
 
     async def async_shutdown(self) -> None:
         """Cancel event listener and close client."""

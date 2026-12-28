@@ -51,6 +51,7 @@ ENTITY_CATEGORIES: list[str] = [
 # sensors, or anything future) is never touched by the category filter.
 _ENTITY_CATEGORY_SUFFIXES: dict[str, str] = {
     "_online": ENTITY_CATEGORY_STATUS,
+    "_help": ENTITY_CATEGORY_STATUS,
     "_tracker": ENTITY_CATEGORY_STATUS,
     "_av": ENTITY_CATEGORY_SECURITY,
     "_fw": ENTITY_CATEGORY_SECURITY,
@@ -94,6 +95,33 @@ def is_category_enabled(options: dict, category: str) -> bool:
     """
     active = options.get(CONF_ENTITY_CATEGORIES) or []
     return not active or category in active
+
+
+# Fired on the HA event bus when a user submits "Request Help" from
+# MeshCentral Assistant on a managed device (#40).
+EVENT_HELP_REQUESTED = "meshcentral_help_requested"
+
+# MeshCentral's numeric message ID for "Help Requested, user: {0}, details:
+# {1}" in "agentlog" events. Match on this, never on the text.
+MSGID_HELP_REQUESTED = 98
+
+
+def active_help_requests(node: dict) -> dict[str, str]:
+    """Return a node's open help requests as {user: message}.
+
+    MeshCentral drops empty session types, and the whole "sessions" field
+    once nothing is left in it, so a missing key means "no open requests".
+    """
+    sessions = node.get("sessions")
+    requests = sessions.get("help") if isinstance(sessions, dict) else None
+    if not isinstance(requests, dict):
+        return {}
+    return {
+        str(user): str(message)
+        for user, message in requests.items()
+        if message is not None
+    }
+
 
 # Device attributes
 ATTR_NODE_ID = "node_id"

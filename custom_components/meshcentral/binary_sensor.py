@@ -15,6 +15,7 @@ from .const import (
     DOMAIN,
     ENTITY_CATEGORY_SECURITY,
     ENTITY_CATEGORY_STATUS,
+    active_help_requests,
     conn_type_list,
     is_category_enabled,
 )
@@ -44,7 +45,10 @@ async def async_setup_entry(
         entities = []
         for node_id in new_node_ids:
             if status_enabled:
-                entities.append(MeshCentralOnlineSensor(coordinator, node_id))
+                entities += [
+                    MeshCentralOnlineSensor(coordinator, node_id),
+                    MeshCentralHelpRequestedSensor(coordinator, node_id),
+                ]
             if security_enabled:
                 entities += [
                     MeshCentralAntivirusSensor(coordinator, node_id),
@@ -107,6 +111,27 @@ class MeshCentralOnlineSensor(_Base):
             "mesh_id": node.get("_meshid"),
             "connection_types": conn_type_list(conn),
         }
+
+
+class MeshCentralHelpRequestedSensor(_Base):
+    """On while a user on the device has an open help request (#40)."""
+
+    _attr_name = "Help requested"
+    _attr_icon = "mdi:lifebuoy"
+
+    def __init__(self, coordinator, node_id):
+        super().__init__(coordinator, node_id)
+        self._attr_unique_id = f"mc_{node_id}_help"
+
+    @property
+    def is_on(self):
+        return bool(active_help_requests(self._node))
+
+    @property
+    def extra_state_attributes(self):
+        requests = active_help_requests(self._node)
+        user, message = next(iter(requests.items()), (None, None))
+        return {"user": user, "message": message}
 
 
 class MeshCentralAntivirusSensor(_Base):
