@@ -28,7 +28,7 @@ Running MeshCentral alongside Home Assistant is a powerful combination for anyon
 
 | Entity | Description |
 |---|---|
-| `binary_sensor.<n>_online` | Agent connectivity (online/offline) — real-time |
+| `binary_sensor.<n>_online` | Agent connectivity (online/offline) — real-time. Attributes: `ip`, `mesh_id`, `connection_types`, and `amt_version` where the server knows it |
 | `binary_sensor.<n>_help_requested` | On while a user on the device has an open help request — real-time. Attributes: `user`, `message`. See [Help requests](#help-requests) |
 | `sensor.<n>_os` | OS description |
 | `sensor.<n>_ip_address` | Last known IP address |
