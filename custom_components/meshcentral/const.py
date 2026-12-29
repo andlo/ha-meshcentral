@@ -69,6 +69,10 @@ _ENTITY_CATEGORY_SUFFIXES: dict[str, str] = {
     "_sleep": ENTITY_CATEGORY_POWER_CONTROL,
     "_hibernate": ENTITY_CATEGORY_POWER_CONTROL,
     "_wol": ENTITY_CATEGORY_POWER_CONTROL,
+    "_amt_power_on": ENTITY_CATEGORY_POWER_CONTROL,
+    "_amt_power_off": ENTITY_CATEGORY_POWER_CONTROL,
+    "_amt_reset": ENTITY_CATEGORY_POWER_CONTROL,
+    "_amt_reset_bios": ENTITY_CATEGORY_POWER_CONTROL,
 }
 
 
@@ -170,6 +174,28 @@ CONN_TYPE_LABELS = {
     CONN_AMT_RELAY: "amt_relay",
     CONN_MQTT: "mqtt",
 }
+
+
+# Any of the Intel AMT channels in the "conn" bitmask.
+CONN_AMT = CONN_CIRA | CONN_AMT_LOCAL | CONN_AMT_RELAY
+
+# MeshCentral "poweraction" types for Intel AMT. The server performs these
+# itself over AMT; types 2-4 are handed to a MeshAgent and do nothing on a
+# device that has none.
+PWR_AMT_ON = 302
+PWR_AMT_OFF = 308
+PWR_AMT_RESET = 310
+PWR_AMT_RESET_TO_BIOS = 312
+
+# "pwr" values that carry no power state: 0 (unknown) and 7 (present). A device
+# the server's AMT manager has not logged in to stays at one of them even while
+# it is connected, and the server drops its power actions without an error.
+PWR_NO_STATE = (0, 7)
+
+
+def is_agentless_amt(node: dict) -> bool:
+    """True for a device managed through Intel AMT with no MeshAgent."""
+    return "intelamt" in node and "agent" not in node
 
 
 def conn_type_list(conn: int) -> list[str]:

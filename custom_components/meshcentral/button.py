@@ -9,7 +9,18 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, ENTITY_CATEGORY_POWER_CONTROL, is_category_enabled
+from .const import (
+    CONN_AMT,
+    DOMAIN,
+    ENTITY_CATEGORY_POWER_CONTROL,
+    PWR_AMT_OFF,
+    PWR_AMT_ON,
+    PWR_AMT_RESET,
+    PWR_AMT_RESET_TO_BIOS,
+    PWR_NO_STATE,
+    is_agentless_amt,
+    is_category_enabled,
+)
 from .coordinator import MeshCentralCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +59,15 @@ async def async_setup_entry(
         entities = []
         for node_id in new_node_ids:
             node = data[node_id]
+            if is_agentless_amt(node):
+                entities += [
+                    MeshCentralAmtPowerOnButton(coordinator, node_id),
+                    MeshCentralAmtPowerOffButton(coordinator, node_id),
+                    MeshCentralAmtResetButton(coordinator, node_id),
+                    MeshCentralAmtResetToBiosButton(coordinator, node_id),
+                    MeshCentralWolButton(coordinator, node_id),
+                ]
+                continue
             entities += [
                 MeshCentralRebootButton(coordinator, node_id),
                 MeshCentralShutdownButton(coordinator, node_id),
@@ -169,3 +189,57 @@ class MeshCentralWolButton(_BaseButton):
             _LOGGER.info("WOL sent to %s: %s", node.get("name"), result)
         else:
             _LOGGER.warning("WOL to %s failed — no agents available on same network?", node.get("name"))
+
+
+class _AmtButton(_BaseButton):
+    """Power action for a device with Intel AMT and no MeshAgent."""
+
+    @property
+    def available(self) -> bool:
+        node = self._node
+        return (
+            super().available
+            and bool(node.get("conn", 0) & CONN_AMT)
+            and node.get("pwr", 0) not in PWR_NO_STATE
+        )
+
+
+class MeshCentralAmtPowerOnButton(_AmtButton):
+    _attr_name = "Power On"
+    _attr_icon = "mdi:power-on"
+    _power_action = PWR_AMT_ON
+
+    def __init__(self, coordinator, node_id):
+        super().__init__(coordinator, node_id)
+        self._attr_unique_id = f"mc_{node_id}_amt_power_on"
+
+
+class MeshCentralAmtPowerOffButton(_AmtButton):
+    _attr_name = "Power Off"
+    _attr_icon = "mdi:power-off"
+    _power_action = PWR_AMT_OFF
+
+    def __init__(self, coordinator, node_id):
+        super().__init__(coordinator, node_id)
+        self._attr_unique_id = f"mc_{node_id}_amt_power_off"
+
+
+class MeshCentralAmtResetButton(_AmtButton):
+    _attr_name = "Reset"
+    _attr_icon = "mdi:restart"
+    _attr_device_class = ButtonDeviceClass.RESTART
+    _power_action = PWR_AMT_RESET
+
+    def __init__(self, coordinator, node_id):
+        super().__init__(coordinator, node_id)
+        self._attr_unique_id = f"mc_{node_id}_amt_reset"
+
+
+class MeshCentralAmtResetToBiosButton(_AmtButton):
+    _attr_name = "Reset to BIOS"
+    _attr_icon = "mdi:cog-refresh"
+    _power_action = PWR_AMT_RESET_TO_BIOS
+
+    def __init__(self, coordinator, node_id):
+        super().__init__(coordinator, node_id)
+        self._attr_unique_id = f"mc_{node_id}_amt_reset_bios"
