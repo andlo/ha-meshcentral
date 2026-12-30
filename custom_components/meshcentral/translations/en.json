@@ -16,6 +16,15 @@
         "data_description": {
           "login_key": "Server-level LoginKey for 3FA. If your MeshCentral config.json has LoginKey enabled, all requests must include this key. Find it by running the server with --logintokenkey. This is NOT the same as a per-user Login Token (~t:... username)."
         }
+      },
+      "reauth_confirm": {
+        "title": "Log in to MeshCentral again",
+        "description": "MeshCentral at {host} no longer accepts the saved login. If you use a Login Token, enter the username (~t:...) and password of a valid one.",
+        "data": {
+          "username": "Username",
+          "password": "Password",
+          "login_key": "LoginKey (3FA) — leave empty to keep the current one"
+        }
       }
     },
     "error": {
@@ -23,7 +32,8 @@
       "invalid_auth": "Authentication failed — check username, password and LoginKey"
     },
     "abort": {
-      "already_configured": "This MeshCentral server is already configured"
+      "already_configured": "This MeshCentral server is already configured",
+      "reauth_successful": "The login has been updated"
     }
   },
   "options": {
@@ -60,7 +70,8 @@
     },
     "error": {
       "cannot_connect": "Cannot connect to MeshCentral server",
-      "no_groups": "No device groups were found on this MeshCentral server"
+      "no_groups": "No device groups were found on this MeshCentral server",
+      "invalid_auth": "Authentication failed — check username, password and LoginKey"
     }
   }
 }

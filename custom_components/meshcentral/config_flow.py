@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -14,9 +15,16 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
-from .client import MeshCentralClient
+from .client import (
+    MeshCentralAuthError,
+    MeshCentralClient,
+    MeshCentralConnectionError,
+)
 from .const import (
     CONF_ENTITY_CATEGORIES,
     CONF_HW_SCAN_INTERVAL,
@@ -46,17 +54,55 @@ ENTITY_CATEGORY_LABELS: dict[str, str] = {
     "power_control": "Power control (reboot, shutdown, sleep, WOL)",
 }
 
+PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
         vol.Required(CONF_PORT, default=DEFAULT_PORT): int,
         vol.Required(CONF_USERNAME): str,
-        vol.Required(CONF_PASSWORD): str,
-        vol.Optional(CONF_LOGIN_KEY, default=""): str,
-        vol.Optional(CONF_USE_SSL, default=False): bool,
+        vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
+        vol.Optional(CONF_LOGIN_KEY, default=""): PASSWORD_SELECTOR,
+        vol.Optional(CONF_USE_SSL, default=True): bool,
         vol.Optional(CONF_VERIFY_SSL, default=False): bool,
     }
 )
+
+STEP_REAUTH_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_USERNAME): str,
+        vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
+        vol.Optional(CONF_LOGIN_KEY, default=""): PASSWORD_SELECTOR,
+    }
+)
+
+
+def _client_from_data(data: Mapping[str, Any]) -> MeshCentralClient:
+    """Build a client from config entry data or form input."""
+    return MeshCentralClient(
+        host=data[CONF_HOST],
+        port=data[CONF_PORT],
+        username=data[CONF_USERNAME],
+        password=data[CONF_PASSWORD],
+        use_ssl=data.get(CONF_USE_SSL, False),
+        verify_ssl=data.get(CONF_VERIFY_SSL, False),
+        login_key=data.get(CONF_LOGIN_KEY) or None,
+    )
+
+
+async def _async_validate_login(data: Mapping[str, Any]) -> dict[str, str]:
+    """Try to log in, and return the form errors (empty if it worked)."""
+    client = _client_from_data(data)
+    try:
+        await client.login()
+    except MeshCentralAuthError:
+        return {"base": "invalid_auth"}
+    except MeshCentralConnectionError as err:
+        _LOGGER.warning("Could not connect to MeshCentral: %s", err)
+        return {"base": "cannot_connect"}
+    finally:
+        await client.close()
+    return {}
 
 
 class MeshCentralConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -75,26 +121,7 @@ class MeshCentralConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            login_key = user_input.get(CONF_LOGIN_KEY) or None
-            client = MeshCentralClient(
-                host=user_input[CONF_HOST],
-                port=user_input[CONF_PORT],
-                username=user_input[CONF_USERNAME],
-                password=user_input[CONF_PASSWORD],
-                use_ssl=user_input.get(CONF_USE_SSL, False),
-                verify_ssl=user_input.get(CONF_VERIFY_SSL, False),
-                login_key=login_key,
-            )
-            try:
-                ok = await client.login()
-                if not ok:
-                    errors["base"] = "invalid_auth"
-            except Exception:
-                _LOGGER.exception("Unexpected error during login")
-                errors["base"] = "cannot_connect"
-            finally:
-                await client.close()
-
+            errors = await _async_validate_login(user_input)
             if not errors:
                 await self.async_set_unique_id(
                     f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}"
@@ -107,7 +134,54 @@ class MeshCentralConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=STEP_USER_SCHEMA,
+            data_schema=self.add_suggested_values_to_schema(
+                STEP_USER_SCHEMA,
+                {
+                    key: value
+                    for key, value in (user_input or {}).items()
+                    if key not in (CONF_PASSWORD, CONF_LOGIN_KEY)
+                },
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Start reauth when MeshCentral rejects the stored credentials."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for new credentials.
+
+        The username can change too: a new Login Token has a new username.
+        """
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            updates = {
+                CONF_USERNAME: user_input[CONF_USERNAME],
+                CONF_PASSWORD: user_input[CONF_PASSWORD],
+            }
+            # Left empty means "keep the one we have".
+            if user_input.get(CONF_LOGIN_KEY):
+                updates[CONF_LOGIN_KEY] = user_input[CONF_LOGIN_KEY]
+            errors = await _async_validate_login({**entry.data, **updates})
+            if not errors:
+                return self.async_update_reload_and_abort(entry, data_updates=updates)
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=self.add_suggested_values_to_schema(
+                STEP_REAUTH_SCHEMA,
+                {
+                    CONF_USERNAME: (user_input or entry.data)[CONF_USERNAME],
+                },
+            ),
+            description_placeholders={"host": entry.data[CONF_HOST]},
             errors=errors,
         )
 
@@ -178,27 +252,18 @@ class MeshCentralOptionsFlow(OptionsFlow):
                 }
             )
 
-        entry_data = self.config_entry.data
-        client = MeshCentralClient(
-            host=entry_data[CONF_HOST],
-            port=entry_data[CONF_PORT],
-            username=entry_data[CONF_USERNAME],
-            password=entry_data[CONF_PASSWORD],
-            use_ssl=entry_data.get(CONF_USE_SSL, False),
-            verify_ssl=entry_data.get(CONF_VERIFY_SSL, False),
-            login_key=entry_data.get(CONF_LOGIN_KEY) or None,
-        )
+        client = _client_from_data(self.config_entry.data)
         errors: dict[str, str] = {}
         groups: list[dict] = []
         try:
-            if await client.login():
-                groups = await client.get_device_groups()
-                if not groups:
-                    errors["base"] = "no_groups"
-            else:
-                errors["base"] = "cannot_connect"
-        except Exception:
-            _LOGGER.exception("Failed to fetch device groups for options flow")
+            await client.login()
+            groups = await client.get_device_groups()
+            if not groups:
+                errors["base"] = "no_groups"
+        except MeshCentralAuthError:
+            errors["base"] = "invalid_auth"
+        except MeshCentralConnectionError as err:
+            _LOGGER.warning("Could not fetch device groups: %s", err)
             errors["base"] = "cannot_connect"
         finally:
             await client.close()

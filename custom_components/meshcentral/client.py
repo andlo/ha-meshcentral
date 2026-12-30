@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import ssl
 import time
 from typing import Any
@@ -14,6 +15,20 @@ _LOGGER = logging.getLogger(__name__)
 
 WS_CONTROL_PATH = "/control.ashx"
 WS_TIMEOUT = 15
+
+_KEY_PARAM_RE = re.compile(r"([?&]key=)[^&\s'\"<>)]+")
+
+
+class MeshCentralError(Exception):
+    """Base class for MeshCentral client errors."""
+
+
+class MeshCentralAuthError(MeshCentralError):
+    """MeshCentral rejected the username, password or LoginKey."""
+
+
+class MeshCentralConnectionError(MeshCentralError):
+    """MeshCentral could not be reached or did not answer as expected."""
 
 
 class MeshCentralClient:
@@ -102,38 +117,87 @@ class MeshCentralClient:
             self._session = aiohttp.ClientSession()
         return self._session
 
-    async def login(self) -> bool:
-        """Authenticate with MeshCentral and store session cookie."""
+    def redact(self, err: object) -> str:
+        """Return err as text that is safe to log.
+
+        aiohttp puts the request URL in some of its exceptions, and with a
+        LoginKey configured that URL contains ?key=<loginkey>.
+        """
+        text = str(err) or type(err).__name__
+        if self._login_key:
+            text = text.replace(self._login_key, "***")
+        return _KEY_PARAM_RE.sub(r"\1***", text)
+
+    async def login(self) -> None:
+        """Authenticate with MeshCentral and store the session cookie.
+
+        Raises MeshCentralAuthError if MeshCentral rejects the credentials,
+        and MeshCentralConnectionError for everything else that goes wrong.
+        """
         session = await self._get_session()
-        ssl_ctx = self._ssl_context()
-        login_url = f"{self.base_url}/login{self._key_param}"
-        payload = {"username": self._username, "password": self._password}
-        _LOGGER.debug("Logging in to MeshCentral at %s", login_url)
+        _LOGGER.debug("Logging in to MeshCentral at %s", self.base_url)
+        self._cookie = None
         try:
             async with session.post(
-                login_url,
-                data=payload,
-                ssl=ssl_ctx,
+                f"{self.base_url}/login{self._key_param}",
+                data={"username": self._username, "password": self._password},
+                ssl=self._ssl_context(),
                 allow_redirects=False,
                 timeout=aiohttp.ClientTimeout(total=WS_TIMEOUT),
             ) as resp:
                 _LOGGER.debug("Login response: HTTP %s", resp.status)
-                cookies = []
-                for name, val in resp.raw_headers:
-                    if name.lower() == b"set-cookie":
-                        cookie_pair = val.decode().split(";")[0].strip()
-                        cookies.append(cookie_pair)
-                if cookies:
-                    self._cookie = "; ".join(cookies)
-                    _LOGGER.debug("Login successful")
-                    return True
-                _LOGGER.error(
-                    "Login failed: HTTP %s returned no session cookie", resp.status
-                )
-                return False
+                cookies = [
+                    val.decode().split(";")[0].strip()
+                    for name, val in resp.raw_headers
+                    if name.lower() == b"set-cookie"
+                ]
+            self._cookie = "; ".join(cookies) or None
+            await self._verify_session(session)
+        except MeshCentralError:
+            raise
         except Exception as err:
-            _LOGGER.error("Login error: %s", err)
-            return False
+            # "from None": the original exception can carry the LoginKey,
+            # and would otherwise end up in any logged traceback.
+            raise MeshCentralConnectionError(self.redact(err)) from None
+        _LOGGER.debug("Login successful")
+
+    async def _verify_session(self, session: aiohttp.ClientSession) -> None:
+        """Check that MeshCentral accepts the session cookie.
+
+        The reply to the login POST can't tell us: MeshCentral sets a session
+        cookie for a wrong password too. control.ashx gives a clear answer —
+        "serverinfo"/"userinfo" right after connecting if the session is good,
+        or "close" with a cause if it isn't.
+        """
+        async with session.ws_connect(
+            self.ws_url,
+            ssl=self._ssl_context(),
+            headers={"Cookie": self._cookie} if self._cookie else {},
+            timeout=aiohttp.ClientTimeout(total=WS_TIMEOUT),
+        ) as ws:
+            deadline = time.monotonic() + WS_TIMEOUT
+            while (remaining := deadline - time.monotonic()) > 0:
+                msg = await asyncio.wait_for(ws.receive(), timeout=remaining)
+                if msg.type != aiohttp.WSMsgType.TEXT:
+                    raise MeshCentralConnectionError(
+                        "MeshCentral closed the connection during login"
+                    )
+                data = json.loads(msg.data)
+                action = data.get("action")
+                if action in ("serverinfo", "userinfo"):
+                    return
+                if action == "close":
+                    cause = data.get("cause")
+                    if cause == "noauth":
+                        raise MeshCentralAuthError(
+                            f"MeshCentral rejected the login ({data.get('msg')})"
+                        )
+                    # "banned"/"locked" (too many failed logins) and friends
+                    # say nothing about the credentials we have now.
+                    raise MeshCentralConnectionError(
+                        f"MeshCentral refused the session ({cause})"
+                    )
+        raise MeshCentralConnectionError("MeshCentral did not respond after login")
 
     async def _send_recv(self, payload: dict, response_action: str) -> Any:
         """Open a WebSocket, send a command, and return the matching response."""
@@ -193,7 +257,7 @@ class MeshCentralClient:
                 "_send_recv: action=%s WebSocket error after %.2fs: %s",
                 action,
                 time.monotonic() - opened,
-                err,
+                self.redact(err),
             )
         return None
 
@@ -266,7 +330,7 @@ class MeshCentralClient:
                     ):
                         break
         except Exception as err:
-            _LOGGER.error("Command WebSocket error: %s", err)
+            _LOGGER.error("Command WebSocket error: %s", self.redact(err))
         return None
 
     async def get_devices(self) -> list[dict]:
@@ -388,7 +452,9 @@ class MeshCentralClient:
                     ):
                         break
         except Exception as err:
-            _LOGGER.debug("MeshCentral serverconsole info failed: %s", err)
+            _LOGGER.debug(
+                "MeshCentral serverconsole info failed: %s", self.redact(err)
+            )
         return None
 
     async def get_server_version_tags(self) -> dict | None:
@@ -552,7 +618,7 @@ class MeshCentralClient:
                     ):
                         break
         except Exception as err:
-            _LOGGER.error("Console command WebSocket error: %s", err)
+            _LOGGER.error("Console command WebSocket error: %s", self.redact(err))
         return results
 
     async def run_command(

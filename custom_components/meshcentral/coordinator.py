@@ -10,10 +10,15 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .client import MeshCentralClient
+from .client import (
+    MeshCentralAuthError,
+    MeshCentralClient,
+    MeshCentralConnectionError,
+)
 from .const import (
     CONF_HW_SCAN_INTERVAL,
     CONF_LOGIN_KEY,
@@ -29,6 +34,11 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# Seconds to wait before the event listener reconnects. Doubles for every
+# failed attempt in a row, up to the maximum.
+RECONNECT_DELAY_MIN = 30
+RECONNECT_DELAY_MAX = 300
 
 
 class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -46,6 +56,7 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(minutes=minutes),  # fallback poll behind WS push
         )
@@ -61,6 +72,7 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._logged_in = False
         self._event_task: asyncio.Task | None = None
+        self._reconnect_failures = 0
         # Unfiltered device list from the most recent fetch — kept
         # separately from self.data (which entity platforms consume, and
         # which is filtered by selected_mesh_ids below) so __init__.py can
@@ -84,9 +96,13 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Full poll — used on startup and as 5-minute fallback."""
         if not self._logged_in:
-            ok = await self.client.login()
-            if not ok:
-                raise UpdateFailed("Could not log in to MeshCentral")
+            try:
+                await self.client.login()
+            except MeshCentralAuthError as err:
+                # Stops the polling and starts the reauth flow.
+                raise ConfigEntryAuthFailed(str(err)) from err
+            except MeshCentralConnectionError as err:
+                raise UpdateFailed(f"Could not log in to MeshCentral: {err}") from err
             self._logged_in = True
 
         try:
@@ -114,7 +130,9 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             devices = []
         except Exception as err:
             self._logged_in = False
-            raise UpdateFailed(f"Error fetching devices: {err}") from err
+            raise UpdateFailed(
+                f"Error fetching devices: {self.client.redact(err)}"
+            ) from None
 
         self.all_devices = devices
         data = {
@@ -147,26 +165,45 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return data
 
     async def _listen_for_events(self) -> None:
-        """Persistent WebSocket loop that pushes node events into coordinator data."""
-        import aiohttp
+        """Persistent WebSocket loop that pushes node events into coordinator data.
 
+        Reconnects with a growing delay when the server can't be reached, and
+        stops for good when it rejects the credentials: the reauth flow
+        reloads the entry, which starts a new listener.
+        """
         while True:
+            delay = RECONNECT_DELAY_MIN
             try:
                 await self._event_loop()
-            except Exception as err:
+            except MeshCentralAuthError as err:
                 _LOGGER.warning(
-                    "MeshCentral event listener crashed (%s), reconnecting in 30s", err
+                    "%s, stopping the event listener until the credentials "
+                    "are updated",
+                    err,
                 )
-            await asyncio.sleep(30)
+                self.entry.async_start_reauth(self.hass)
+                return
+            except Exception as err:
+                delay = min(
+                    RECONNECT_DELAY_MIN * 2 ** min(self._reconnect_failures, 10),
+                    RECONNECT_DELAY_MAX,
+                )
+                # Warn once per outage, not on every attempt.
+                _LOGGER.log(
+                    logging.DEBUG if self._reconnect_failures else logging.WARNING,
+                    "MeshCentral event listener failed (%s), reconnecting in %ds",
+                    self.client.redact(err),
+                    delay,
+                )
+                self._reconnect_failures += 1
+            await asyncio.sleep(delay)
 
     async def _event_loop(self) -> None:
         """Single WebSocket session receiving real-time node events."""
         import aiohttp
 
         if not self._logged_in:
-            ok = await self.client.login()
-            if not ok:
-                raise ConnectionError("Login failed")
+            await self.client.login()
             self._logged_in = True
 
         ws_url = self.client.ws_url
@@ -186,7 +223,17 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             while True:
                 msg = await ws.receive()
                 if msg.type == aiohttp.WSMsgType.TEXT:
-                    await self._handle_event(json.loads(msg.data))
+                    data = json.loads(msg.data)
+                    if data.get("action") == "close":
+                        # The session expired, or the server restarted with a
+                        # new session key. That says nothing about the
+                        # credentials, so log in again on the next attempt.
+                        self._logged_in = False
+                        raise MeshCentralConnectionError(
+                            f"session closed by MeshCentral: {data.get('cause')}"
+                        )
+                    self._reconnect_failures = 0
+                    await self._handle_event(data)
                 elif msg.type in (
                     aiohttp.WSMsgType.CLOSED,
                     aiohttp.WSMsgType.ERROR,
@@ -210,7 +257,9 @@ class MeshCentralCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             devices = await self.client.get_devices()
         except Exception as err:
-            _LOGGER.warning("MeshCentral post-reconnect poll failed: %s", err)
+            _LOGGER.warning(
+                "MeshCentral post-reconnect poll failed: %s", self.client.redact(err)
+            )
             self._logged_in = False
             return
 
