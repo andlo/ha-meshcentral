@@ -124,6 +124,8 @@ These describe the MeshCentral server itself rather than an individual managed d
 | `meshcentral.run_command` | Run a shell/OS command on any online device |
 | `meshcentral.run_console_command` | Send a MeshCentral built-in agent console command (e.g. `apf cira`, `info`, `help`) — not an OS shell command |
 
+Both commands can only be called by Home Assistant administrators, since they run on your managed computers. Automations and scripts that run on their own still work.
+
 `run_command` always fires a `meshcentral_command_result` event with `device_id`, `device_name`, `command`, `success`, and `output`, and returns the same data as a service response (use `response_variable` in scripts/automations to capture it). Set `notify: true` to also create a persistent notification with the output.
 
 `run_console_command` targets one or more devices at once (`device_id` accepts a list), sending one request per MeshCentral server involved. It requires the account to hold MeshCentral's **`agentconsole`** right on the device/mesh — without it, MeshCentral accepts the request but never replies, so the call times out with no error. It fires a `meshcentral_console_command_result` event and returns a `results` dict keyed by device, e.g. `results: {fedora: {success: true, output: "..."}}`. Send `command: "help"` first to see the list of available commands for a given device.
@@ -199,8 +201,10 @@ Go to **Settings → Devices & Services → Add Integration → MeshCentral** an
 | Username | MeshCentral username |
 | Password | MeshCentral password |
 | Login Key | Server-level LoginKey for 3FA — leave empty if not used (see below) |
-| Use SSL | Enable for HTTPS/WSS (default: off) |
+| Use SSL | HTTPS/WSS (default: on). Only turn it off if MeshCentral itself runs plain HTTP, for example behind a reverse proxy. The password is then sent unencrypted |
 | Verify SSL | Disable if using self-signed cert (default: off) |
+
+If MeshCentral stops accepting the login later on, for example after a password change, Home Assistant asks you to log in again.
 
 ### 2FA accounts
 

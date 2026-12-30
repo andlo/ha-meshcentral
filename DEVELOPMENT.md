@@ -18,6 +18,12 @@ This document captures technical findings and gotchas discovered while building 
           cookies.append(val.decode().split(";")[0].strip())
   ```
 
+- **The cookie does not mean the login worked.** MeshCentral sets a session cookie for a wrong password too (it stores the error message in the session). The real answer comes on `/control.ashx`: `serverinfo`/`userinfo` right after connecting if the session is good, or `{"action": "close", "cause": "noauth", "msg": ...}` if not (`msg` is `nokey` for a wrong or missing LoginKey). See `_verify_session()` in `client.py`
+
+- `noauth` on an *older* session is not proof of bad credentials: a server restart can invalidate the cookies. Only treat it as an auth failure right after a fresh login
+
+- The LoginKey is part of the URL, and aiohttp puts the URL in some of its exceptions. Pass exceptions through `client.redact()` before logging them
+
 - Login tokens (`~t:...` username format) bypass 2FA entirely and work as normal credentials
 
 ### tlsOffload
