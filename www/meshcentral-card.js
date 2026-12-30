@@ -1,3 +1,11 @@
+// Device names, user names, OS and hardware details come from the managed
+// computers, so escape everything that goes into innerHTML.
+const escapeHtml = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+
 class MeshCentralCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
@@ -46,24 +54,24 @@ class MeshCentralCard extends HTMLElement {
       return `
         <div class="device-row" style="border-left: 3px solid ${statusColor}">
           <div class="device-header">
-            <span class="device-name">${name}</span>
+            <span class="device-name">${escapeHtml(name)}</span>
             <span class="device-status" style="color:${statusColor}">${isOnline ? "Online" : "Offline"}</span>
           </div>
           ${isOnline ? `
           <div class="device-details">
-            ${os?.state && os.state!=="unavailable" ? `<span class="detail">💻 ${os.state.replace("Microsoft Windows ","Win ")}</span>` : ""}
-            ${ip?.state && ip.state!=="unavailable" ? `<span class="detail">🌐 ${ip.state}</span>` : ""}
-            ${users?.state && users.state!=="None" && users.state!=="unavailable" ? `<span class="detail">👤 ${users.state}</span>` : ""}
-            ${bootTime ? `<span class="detail">🔄 ${bootTime}</span>` : ""}
+            ${os?.state && os.state!=="unavailable" ? `<span class="detail">💻 ${escapeHtml(os.state.replace("Microsoft Windows ","Win "))}</span>` : ""}
+            ${ip?.state && ip.state!=="unavailable" ? `<span class="detail">🌐 ${escapeHtml(ip.state)}</span>` : ""}
+            ${users?.state && users.state!=="None" && users.state!=="unavailable" ? `<span class="detail">👤 ${escapeHtml(users.state)}</span>` : ""}
+            ${bootTime ? `<span class="detail">🔄 ${escapeHtml(bootTime)}</span>` : ""}
           </div>
-          ${cpu?.state && cpu.state!=="unavailable" ? `<div class="hw-row">🖥 ${cpu.state}${ram?.state && ram.state!=="unavailable" ? ` · ${ram.state} GB RAM` : ""}${diskFree?.state && diskFree.state!=="unavailable" ? ` · ${diskFree.state} GB ledig` : ""}</div>` : ""}
+          ${cpu?.state && cpu.state!=="unavailable" ? `<div class="hw-row">🖥 ${escapeHtml(cpu.state)}${ram?.state && ram.state!=="unavailable" ? ` · ${escapeHtml(ram.state)} GB RAM` : ""}${diskFree?.state && diskFree.state!=="unavailable" ? ` · ${escapeHtml(diskFree.state)} GB ledig` : ""}</div>` : ""}
           ${securityBadges ? `<div class="security-row">${securityBadges}</div>` : ""}
           ` : ""}
         </div>`;
     }).join("");
 
     this.innerHTML = `
-      <ha-card header="${title}">
+      <ha-card header="${escapeHtml(title)}">
         <style>
           .card-content { padding: 0 16px 16px; }
           .device-row { margin: 8px 0; padding: 10px 12px; border-radius: 6px; background: var(--secondary-background-color); border-left-width: 3px; border-left-style: solid; }
