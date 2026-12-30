@@ -6,6 +6,7 @@ import logging
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.components.persistent_notification import async_create as async_create_notification
 
 from .const import CONN_AGENT, DOMAIN
@@ -203,7 +204,10 @@ def async_register_services(hass: HomeAssistant) -> None:
             "results": results,
         }
 
-    hass.services.async_register(
+    # Admin only: these run commands on every managed computer. Automations
+    # and scripts without a user context still work.
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_RUN_COMMAND,
         handle_run_command,
@@ -211,7 +215,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
 
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_RUN_CONSOLE_COMMAND,
         handle_run_console_command,
