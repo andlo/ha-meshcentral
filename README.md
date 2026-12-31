@@ -44,9 +44,9 @@ Running MeshCentral alongside Home Assistant is a powerful combination for anyon
 
 | Entity | Description |
 |---|---|
-| `binary_sensor.<n>_antivirus_ok` | Antivirus status |
-| `binary_sensor.<n>_firewall_ok` | Firewall status |
-| `binary_sensor.<n>_defender_real_time_protection` | Windows Defender real-time protection |
+| `binary_sensor.<n>_antivirus_ok` | Antivirus status. Unavailable while the agent is offline, so OK is never based on old data |
+| `binary_sensor.<n>_firewall_ok` | Firewall status. Unavailable while the agent is offline |
+| `binary_sensor.<n>_defender_real_time_protection` | Windows Defender real-time protection. Unavailable while the agent is offline |
 
 ### Per device — Power control
 

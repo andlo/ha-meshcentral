@@ -134,7 +134,28 @@ class MeshCentralHelpRequestedSensor(_Base):
         return {"user": user, "message": message}
 
 
-class MeshCentralAntivirusSensor(_Base):
+class _SecurityBase(_Base):
+    """Base for the sensors that report the Windows security status.
+
+    MeshCentral keeps the last status of a device after its agent
+    disconnects. Only show it while it's current: an old "OK" gives a false
+    sense of security (#58).
+    """
+
+    _data_key: str
+
+    @property
+    def available(self) -> bool:
+        node = self._node
+        return (
+            super().available
+            and bool(node.get("conn", 0) & CONN_AGENT)
+            and self._data_key in node
+        )
+
+
+class MeshCentralAntivirusSensor(_SecurityBase):
+    _data_key = "wsc"
     _attr_name = "Antivirus OK"
     _attr_icon = "mdi:shield-check"
 
@@ -146,12 +167,9 @@ class MeshCentralAntivirusSensor(_Base):
     def is_on(self):
         return self._node.get("wsc", {}).get("antiVirus") == "OK"
 
-    @property
-    def available(self):
-        return "wsc" in self._node
 
-
-class MeshCentralFirewallSensor(_Base):
+class MeshCentralFirewallSensor(_SecurityBase):
+    _data_key = "wsc"
     _attr_name = "Firewall OK"
     _attr_icon = "mdi:wall-fire"
 
@@ -163,12 +181,9 @@ class MeshCentralFirewallSensor(_Base):
     def is_on(self):
         return self._node.get("wsc", {}).get("firewall") == "OK"
 
-    @property
-    def available(self):
-        return "wsc" in self._node
 
-
-class MeshCentralDefenderSensor(_Base):
+class MeshCentralDefenderSensor(_SecurityBase):
+    _data_key = "defender"
     _attr_name = "Defender Real-Time Protection"
     _attr_icon = "mdi:shield-lock"
 
@@ -179,7 +194,3 @@ class MeshCentralDefenderSensor(_Base):
     @property
     def is_on(self):
         return self._node.get("defender", {}).get("RealTimeProtection", False)
-
-    @property
-    def available(self):
-        return "defender" in self._node
