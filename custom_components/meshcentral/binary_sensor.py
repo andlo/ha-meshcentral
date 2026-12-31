@@ -106,11 +106,15 @@ class MeshCentralOnlineSensor(_Base):
     def extra_state_attributes(self):
         node = self._node
         conn = node.get("conn", 0)
-        return {
+        attributes = {
             "ip": node.get("ip"),
             "mesh_id": node.get("_meshid"),
             "connection_types": conn_type_list(conn),
         }
+        amt_version = (node.get("intelamt") or {}).get("ver")
+        if amt_version:
+            attributes["amt_version"] = amt_version
+        return attributes
 
 
 class MeshCentralHelpRequestedSensor(_Base):
