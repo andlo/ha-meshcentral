@@ -69,7 +69,7 @@ Running MeshCentral alongside Home Assistant is a powerful combination for anyon
 | `button.<n>_reset` | Reset over AMT (hard reset) |
 | `button.<n>_reset_to_bios` | Reset into the BIOS setup screen |
 
-The buttons are unavailable while the device is not connected over AMT, and while the server has no power state for it (`unknown` or `present`), which is how a device its AMT manager has not logged in to reads. The account needs the *wake* right for Power on and the *reset/off* right for the other three. MeshCentral accepts a power command before it checks rights or talks to the device, so a press reports no error if either is missing.
+The buttons are unavailable while the device is not connected over AMT, and while the server has no power state for it (`unknown` or `present`), which is how a device its AMT manager has not logged in to reads. The account needs the *wake* right for Power on and the *reset/off* right for the other three, and unless it is a full administrator of the device group it must not have the *No Intel AMT* restriction there. MeshCentral accepts a power command before it checks rights or talks to the device, so a press reports no error if the account is not allowed to do it.
 
 ### Per device — Hardware detail sensors (disabled by default)
 
