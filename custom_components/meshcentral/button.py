@@ -122,7 +122,6 @@ class MeshCentralRebootButton(_BaseButton):
 class MeshCentralShutdownButton(_BaseButton):
     _attr_name = "Shutdown"
     _attr_icon = "mdi:power"
-    _attr_device_class = ButtonDeviceClass.UPDATE
     _power_action = PWR_SHUTDOWN
 
     def __init__(self, coordinator, node_id):
