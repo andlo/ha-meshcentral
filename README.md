@@ -38,7 +38,7 @@ Running MeshCentral alongside Home Assistant is a powerful combination for anyon
 | `sensor.<n>_description` | Device description from MeshCentral |
 | `sensor.<n>_agent_last_seen` | When agent last contacted server |
 | `sensor.<n>_power_state` | Power state: on / off / sleep / hibernate / soft_off / cycle |
-| `device_tracker.<n>_tracker` | Home/not_home based on agent connectivity |
+| `device_tracker.<n>_tracker` | `home` while the MeshCentral agent is connected, otherwise `not_home`. An agent also connects over the internet, so a laptop used elsewhere can still be `home` |
 
 ### Per device — Security (Windows only)
 
@@ -142,6 +142,8 @@ Use the event for notifications, and the binary sensor for dashboards or reminde
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
+Requires Home Assistant 2026.6 or newer.
+
 ### Home Assistant 2026.11 and newer (Marketplace)
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MeshCentral-org&repository=ha-meshcentral&category=integration)
@@ -149,7 +151,7 @@ Use the event for notifications, and the binary sensor for dashboards or reminde
 1. Click the button above, or go to **Settings → Marketplace** and add `https://github.com/MeshCentral-org/ha-meshcentral` from a link
 2. Install **MeshCentral** and restart Home Assistant
 
-### Home Assistant 2026.10 and older (HACS)
+### Home Assistant 2026.6 to 2026.10 (HACS)
 
 1. Open HACS → Integrations → ⋮ → Custom repositories
 2. Add `https://github.com/MeshCentral-org/ha-meshcentral` — category: Integration

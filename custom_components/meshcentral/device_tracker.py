@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.components.device_tracker import SourceType, TrackerEntity
+from homeassistant.components.device_tracker import BaseScannerEntity, SourceType
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -47,9 +47,14 @@ async def async_setup_entry(
 
 
 class MeshCentralDeviceTracker(
-    CoordinatorEntity[MeshCentralCoordinator], TrackerEntity
+    CoordinatorEntity[MeshCentralCoordinator], BaseScannerEntity
 ):
-    """Device tracker entity — home when MeshCentral agent is connected."""
+    """Device tracker entity — home when MeshCentral agent is connected.
+
+    BaseScannerEntity (HA 2026.6+) gets its state from is_connected.
+    TrackerEntity wants GPS coordinates, and ScannerEntity identifies
+    devices by MAC address, which we don't have.
+    """
 
     _attr_has_entity_name = True
     _attr_name = "Tracker"
@@ -71,22 +76,6 @@ class MeshCentralDeviceTracker(
         # exactly, or a device also connected via CIRA/AMT alongside the
         # agent (conn == 3, 5, ...) would wrongly show as not_home (#26).
         return bool(self._node.get("conn", 0) & CONN_AGENT)
-
-    @property
-    def latitude(self) -> float | None:
-        return None
-
-    @property
-    def longitude(self) -> float | None:
-        return None
-
-    @property
-    def ip_address(self) -> str | None:
-        return self._node.get("ip")
-
-    @property
-    def hostname(self) -> str | None:
-        return self._node.get("name")
 
     @property
     def extra_state_attributes(self) -> dict:
