@@ -71,6 +71,8 @@ Running MeshCentral alongside Home Assistant is a powerful combination for anyon
 
 The buttons are unavailable while the device is not connected over AMT, and while the server has no power state for it (`unknown` or `present`), which is how a device its AMT manager has not logged in to reads. The account needs the *wake* right for Power on and the *reset/off* right for the other three, and unless it is a full administrator of the device group it must not have the *No Intel AMT* restriction there. MeshCentral accepts a power command before it checks rights or talks to the device, so a press reports no error if the account is not allowed to do it.
 
+Reset to BIOS may do nothing on some AMT firmware, and the device just starts normally. MeshCentral changes the boot settings over AMT before the reset, and if the firmware rejects that it stops without reporting an error, so there is nothing for the integration to show. Thanks to cchip201 for finding this.
+
 ### Per device — Hardware detail sensors (disabled by default)
 
 These sensors are fetched every 5 minutes via a separate `getsysinfo` call. They are **disabled by default** — enable them individually under Settings → Devices & Services → MeshCentral → device → Entities.
