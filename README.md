@@ -55,7 +55,7 @@ Running MeshCentral alongside Home Assistant is a powerful combination for anyon
 | `button.<n>_reboot` | Reboot device |
 | `button.<n>_shutdown` | Shut down device |
 | `button.<n>_sleep` | Sleep (Windows only) |
-| `button.<n>_hibernate` | Hibernate (Windows only) |
+| `button.<n>_hibernate` | Hibernate (Windows only). Runs `shutdown /h` on the device, so the account needs the *Run commands* right and hibernation must be turned on in Windows |
 | `button.<n>_wake_on_lan` | Wake-on-LAN via MeshCentral agents |
 
 **Wake-on-LAN** works even without direct network access — MeshCentral automatically finds online agents on the same network and uses them to broadcast the magic packet.

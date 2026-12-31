@@ -29,10 +29,15 @@ _LOGGER = logging.getLogger(__name__)
 # agent's ExecPowerState(), so they follow MeshAgent's AgentPowerStateActions
 # enum (meshcore/meshinfo.h). MeshCentral's own UI and meshctrl.js use the
 # same values: 2 = power off, 3 = reset, 4 = sleep. (#55)
+# The server only passes 2-4 on to an agent (meshuser.js), so there is no
+# poweraction for hibernate. MeshCentralHibernateButton runs a command instead.
 PWR_SHUTDOWN = 2
 PWR_REBOOT = 3
 PWR_SLEEP = 4
-PWR_HIBERNATE = 5
+
+# Run through the agent with runcommands. The Hibernate button is only made
+# for Windows devices (the ones with "wsc").
+HIBERNATE_COMMAND = "shutdown /h"
 
 
 async def async_setup_entry(
@@ -160,13 +165,34 @@ class MeshCentralSleepButton(_BaseButton):
 
 
 class MeshCentralHibernateButton(_BaseButton):
+    """Hibernate a Windows device.
+
+    MeshCentral drops poweraction 5, so this runs `shutdown /h` through the
+    agent. That needs the "Run commands" right, and hibernation must be
+    turned on in Windows.
+    """
+
     _attr_name = "Hibernate"
     _attr_icon = "mdi:power-sleep"
-    _power_action = PWR_HIBERNATE
 
     def __init__(self, coordinator, node_id):
         super().__init__(coordinator, node_id)
         self._attr_unique_id = f"mc_{node_id}_hibernate"
+
+    async def async_press(self) -> None:
+        node = self._node
+        # Don't wait for output: the device may be asleep before it answers.
+        result = await self.coordinator.client.run_command(
+            self._node_id, HIBERNATE_COMMAND, wait_for_output=False
+        )
+        if result is None:
+            _LOGGER.warning(
+                "Hibernate to %s returned no response", node.get("name")
+            )
+        elif str(result).lower() != "ok":
+            _LOGGER.warning("Hibernate to %s failed: %s", node.get("name"), result)
+        else:
+            _LOGGER.info("Hibernate sent to %s", node.get("name"))
 
 
 class MeshCentralWolButton(_BaseButton):
