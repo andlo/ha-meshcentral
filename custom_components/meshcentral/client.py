@@ -501,10 +501,10 @@ class MeshCentralClient:
             2 = Shutdown / Power off
             3 = Reboot / Reset
             4 = Sleep
-            5 = Hibernate
 
         MeshCentral's poweraction handler (meshuser.js) requires "nodeids"
-        as an array and rejects actiontype < 2. A request with a singular
+        as an array and only passes 2-4 on to an agent (5 = hibernate is
+        dropped; 300+ are Intel AMT actions). A request with a singular
         "nodeid" is silently dropped with no reply. Note that the server's
         "ok" reply only means the request was accepted, not that the agent
         executed it (rights are checked asynchronously after the reply).
