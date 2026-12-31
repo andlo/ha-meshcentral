@@ -62,6 +62,7 @@ This document captures technical findings and gotchas discovered while building 
 - **Entity creation must not depend on data that may not exist yet:** don't gate a sensor's *creation* (as opposed to its `native_value`/`available`) on `hw_coordinator.data` at platform-setup time — if the backing device happens to be offline during initial setup, the entity never gets created at all, not just marked unavailable. Always create the entity unconditionally and let `available` reflect missing data instead (see the disk-sensor "no sysinfo fetched yet" fallback and `BatteryLevelSensor` for the pattern)
 - **device_class: SAFETY** on binary sensors shows "Unsafe"/"Safe" instead of "On"/"Off" — omit device_class for security sensors where `True` = OK
 - **Device tracker base class (v0.8.1):** use `BaseScannerEntity` (HA 2026.6+), which gets its state from `is_connected`. `TrackerEntity` only looks at GPS coordinates and zones and never reads `is_connected`, so the trackers were stuck on `unknown`. `ScannerEntity` is for devices identified by MAC address
+- **Minimum Home Assistant version is 2026.8:** set by `async_get_device_by_identifier` in `sensor_serverstats.py`. On older versions the per-group "Devices Online" sensors fail to load. Keep `hacs.json` and the README in sync when it changes
 - **Unique ID prefix:** Always prefix unique IDs with `mc_` (e.g. `f"mc_{node_id}_online"`) to avoid collisions with other integrations like HASS.Agent that use the same device names
 
 ### Entity registry

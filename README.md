@@ -142,7 +142,7 @@ Use the event for notifications, and the binary sensor for dashboards or reminde
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
-Requires Home Assistant 2026.6 or newer.
+Requires Home Assistant 2026.8 or newer.
 
 ### Home Assistant 2026.11 and newer (Marketplace)
 
@@ -151,7 +151,7 @@ Requires Home Assistant 2026.6 or newer.
 1. Click the button above, or go to **Settings → Marketplace** and add `https://github.com/MeshCentral-org/ha-meshcentral` from a link
 2. Install **MeshCentral** and restart Home Assistant
 
-### Home Assistant 2026.6 to 2026.10 (HACS)
+### Home Assistant 2026.8 to 2026.10 (HACS)
 
 1. Open HACS → Integrations → ⋮ → Custom repositories
 2. Add `https://github.com/MeshCentral-org/ha-meshcentral` — category: Integration
